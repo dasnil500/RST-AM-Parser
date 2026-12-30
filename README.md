@@ -21,6 +21,15 @@ Differences in average precision (AP) with 95% intervals over documents and link
 - **Gold RST helps** on the microtexts. These also differ in size and encoder, so this does not show that parser errors explain the null results.
 - **Corrupted graphs mislead:** Graph beats Relabel on AAE, but Relabel is worse than using no graph.
 
+**Published systems.** With direction counted, labeled-link F1 is 48.7 on AAE and 40.7 on AbstRCT neoplasm. End-to-end systems from 2022–2026 with models up to FLAN-T5-base size reach 55.2–56.9 on whole AAE essays and 38.3–42.3 on AbstRCT. Without direction, ours reach 53.0 and 40.9, against 58.5 and 40.5 for DENIM. The paper's appendix has the full table.
+
+**Link direction ignored** (AAE and AbstRCT linkers refit on unordered pairs, after the main results). AP gives the same picture; F1 on AbstRCT does not:
+
+| Contrast | AAE AP | AbstRCT AP | AAE F1 | AbstRCT F1 |
+| --- | --- | --- | --- | --- |
+| Graph − Distance | -0.54 [-1.63, 0.48] | -1.60 [-2.90, -0.30] | -0.46 [-1.37, 0.42] | -0.79 [-1.98, 0.32] |
+| Pair RST − Pair distance | -0.02 [-0.98, 0.96] | +0.55 [-0.28, 1.40] | +0.36 [-0.54, 1.22] | +1.08 [0.29, 1.94] |
+
 ## Data and design
 
 | Corpus | Train / dev / test | Test links | Notes |
@@ -46,6 +55,8 @@ Arm names in the code: `none`, `edu` (EDU text), `uniform`, `distance`, `placeme
 | `results/aligned_study/<corpus>-<extractor>-spans.json` | training folds, span F1 and predicted word spans |
 | `results/aligned_study/<corpus>-<extractor>.npz` | selected epoch and threshold per fit; probability, gold and predicted label of every candidate pair |
 | [report.json](results/aligned_study/report.json), [signal.json](results/aligned_study/signal.json) | all contrasts, attack-link scores and signal checks |
+| `results/direction_free/` | the same files and report for linkers that ignore link direction |
+| [compare_baselines.py](experiments/compare_baselines.py), [published_tables.py](experiments/published_tables.py) | component and link F1 with and without direction; table of published systems |
 
 The review supplement is not part of this checkout. The result paths above are created by the runs below or can be populated from a separately obtained copy of the results.
 
@@ -56,8 +67,12 @@ Recompute every interval and table from the saved scores, on CPU. `aligned_table
 ```bash
 python -B -m experiments.aligned_report results/aligned_study --workers 32 --output /tmp/report.json
 python -B -m experiments.aligned_tables results/aligned_study --paper DABA_Short_2026/acl2023.tex
+python -B -m experiments.aligned_report results/direction_free --corpora AAEC AbstRCT --workers 32 --output /tmp/free.json
+python -B -m experiments.published_tables --paper DABA_Short_2026/acl2023.tex
 cd DABA_Short_2026 && tectonic acl2023.tex
 ```
+
+`published_tables` reads our scores from [end_to_end.json](results/direction_free/end_to_end.json). Pass `--source` with the corpus files (see below) to recompute them.
 
 Refit from scratch. This needs the word-level corpus files (`--source`, default `../tanl/data`), cached Stage I inputs and parser outputs under `data/`, `google/flan-t5-base` and one large GPU for the extractors. For AbstRCT, put the glaucoma and mixed parses at `data/AbstRCT/abstrct_RST_logits_glaucoma.json` and `data/AbstRCT/abstrct_RST_logits_mixed.json`; they are not in this checkout's Git history. Linker fits run on CPU workers, which need the GPU hidden:
 
@@ -65,6 +80,7 @@ Refit from scratch. This needs the word-level corpus files (`--source`, default 
 python -B -m experiments.aligned_study extract --base /path/to/flan-t5-base --work /scratch
 export CUDA_VISIBLE_DEVICES=
 python -B -m experiments.aligned_study fit --workers 45 --work /scratch
+python -B -m experiments.aligned_study fit --undirected --output results/direction_free --workers 45 --work /scratch
 python -B -m experiments.aligned_study micro --workers 25 --micro /path/to/arg-microtexts-multilayer --work /scratch
 unset CUDA_VISIBLE_DEVICES
 python -B -m experiments.signal_checks trees results/aligned_study --micro /path/to/arg-microtexts-multilayer --output /tmp/signal.json

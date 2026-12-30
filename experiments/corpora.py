@@ -17,7 +17,8 @@ FAMILIES = ([5, 10, 14, 15, 16], [2, 9], [1, 6, 8, 13, 17])
 KEPT = {RELATIONS[i] for family in FAMILIES for i in family}
 NN, NS, SN = 0, 1, 2
 LABELS = {"supports": 0, "attacks": 1, "Support": 0, "Partial-Attack": 1, "Attack": 2}
-TYPES = {"AAEC": ("Premise", "Claim", "MajorClaim"), "AbstRCT": ("Major Claim", "Claim", "Evidence")}
+TYPES = {"AAEC": ("Premise", "Claim", "MajorClaim"), "AAEC_essay": ("Premise", "Claim", "MajorClaim"),
+         "AbstRCT": ("Major Claim", "Claim", "Evidence")}
 GOLD_RST = {
     "antithesis": "Contrast", "background": "Background", "cause": "Cause", "circumstance": "Background",
     "concession": "Contrast", "condition": "Condition", "conjunction": "Joint", "contrast": "Contrast",
@@ -135,6 +136,36 @@ def essays(split, source):
     return docs
 
 
+def join_forest(trees, starts):
+    """Concatenate paragraph trees. EDUs in different paragraphs share no ancestor."""
+    edus, nodes = [], []
+    for part, start in zip(trees, starts):
+        at = len(edus)
+        nodes += [tuple(v + at for v in node[:4]) + node[4:] for node in part["nodes"]]
+        edus += [(a + start, b + start) for a, b in part["edus"]]
+    return {"edus": edus, "nodes": nodes}
+
+
+def whole_essays(split, source):
+    """The same essays with all paragraphs joined, as in essay-level evaluations."""
+    groups = {}
+    for doc in essays(split, source):
+        groups.setdefault(doc["group"], []).append(doc)
+    docs = []
+    for key, parts in groups.items():
+        words, components, found, starts = [], [], [], []
+        for part in parts:
+            start, first = len(words), len(components)
+            starts.append(start)
+            words += part["words"]
+            components += [(a + start, b + start, kind) for a, b, kind in part["components"]]
+            found += [(h + first, t + first, label) for h, t, label in part["links"]]
+        docs.append(dict(id=key, group=key, words=words, components=components, links=found,
+                         raw=join_forest([p["raw"] for p in parts], starts),
+                         merged=join_forest([p["merged"] for p in parts], starts)))
+    return docs
+
+
 def abstracts(split, source):
     """Test is the union of the neoplasm, glaucoma and mixed sets without repeated abstracts."""
     docs, seen = [], set()
@@ -244,7 +275,7 @@ def microtexts(source):
 
 
 def load(name, split, source):
-    return {"AAEC": essays, "AbstRCT": abstracts}[name](split, source)
+    return {"AAEC": essays, "AAEC_essay": whole_essays, "AbstRCT": abstracts}[name](split, source)
 
 
 def pair_grid(nodes, n, values):

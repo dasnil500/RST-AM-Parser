@@ -21,12 +21,13 @@ EXTRACTORS = (1, 2, 3)
 SEEDS = tuple(range(42, 52))
 FOLDS = 5
 EXTRACTOR_EPOCHS = 10
-EXTRACTOR_BATCH = {"AAEC": 16, "AbstRCT": 8}
-CLASSES = {"AAEC": 2, "AbstRCT": 3, "micro": 2}
+EXTRACTOR_BATCH = {"AAEC": 16, "AAEC_essay": 8, "AbstRCT": 8}
+CLASSES = {"AAEC": 2, "AAEC_essay": 2, "AbstRCT": 3, "micro": 2}
 # Long enough for the slowest arm (None) to level off on development data.
-EPOCHS = {"AAEC": 48, "AbstRCT": 96, "micro": 160}
+EPOCHS = {"AAEC": 48, "AAEC_essay": 96, "AbstRCT": 96, "micro": 160}
 PAIR_RATE = 3e-3
 DEVICE = "cuda"
+DIRECTED = True  # If False, a link and its reverse are the same.
 
 
 def annotate(words, components):
@@ -124,7 +125,7 @@ def generate(model, tok, docs, name):
     model = model.bfloat16()
     order = sorted(range(len(docs)), key=lambda i: len(docs[i]["words"]))
     spans = [None] * len(docs)
-    size = {"AAEC": 48, "AbstRCT": 16}[name]
+    size = {"AAEC": 48, "AAEC_essay": 16, "AbstRCT": 16}[name]
     for start in range(0, len(order), size):
         index = order[start:start + size]
         x = tok([" ".join(docs[i]["words"]) for i in index], padding=True, return_tensors="pt")
@@ -213,6 +214,8 @@ def link_target(bounds, doc):
     place = {c[:2]: i for i, c in enumerate(doc["components"])}
     where = [place.get(tuple(b), -1) for b in bounds]
     gold = {(h, t): label for h, t, label in doc["links"]}
+    if not DIRECTED:
+        gold.update({(t, h): label for h, t, label in doc["links"]})
     return torch.tensor([[gold.get((i, j), -1) for j in where] for i in where],
                         dtype=torch.long).reshape(len(where), len(where))
 
@@ -307,6 +310,9 @@ class Scorer(nn.Module):
         valid = torch.arange(most, device=DEVICE)[None] < size[:, None]
         valid = valid[:, :, None] & valid[:, None] & ~torch.eye(most, dtype=torch.bool, device=DEVICE)
         target = torch.cat([data.target[v][index, :most, :most] for v in views])
+        if not DIRECTED:
+            arc, rel = (arc + arc.transpose(1, 2)) / 2, (rel + rel.transpose(1, 2)) / 2
+            valid = valid.triu(1)
         return arc, rel, valid, target
 
 
@@ -321,7 +327,7 @@ def standardize(model, data, index):
 
 @torch.no_grad()
 def score(model, data, view, index=None):
-    """Document, arc probability, gold label (or -1) and predicted label of every ordered candidate pair."""
+    """Document, arc probability, gold label (or -1) and predicted label of every candidate pair."""
     model.eval()
     index = torch.arange(len(data.docs), device=DEVICE) if index is None else index
     parts = []
@@ -430,7 +436,7 @@ def corpus_job(job):
 def fit_corpus(name, args):
     data = {s: load(name, s, args.source) for s in ("train", "dev", "test")}
     means = profiles(data["train"])
-    jobs = [(arm, seed) for arm in ARMS for seed in SEEDS]
+    jobs = [(arm, seed) for arm in args.arms for seed in SEEDS]
     for extractor in EXTRACTORS:
         path = args.output / f"{name}-{extractor}.npz"
         if path.exists():
@@ -439,7 +445,7 @@ def fit_corpus(name, args):
         saved = torch.load(args.work / f"{name}-{extractor}.pt")
         SHARED.update(name=name, extractor=extractor,
                       sets={s: Split(data[s], saved["states"][s], saved["spans"][s], *means) for s in data})
-        shared, results, meta = {}, {}, dict(arms=ARMS, seeds=SEEDS, fits=[])
+        shared, results, meta = {}, {}, dict(arms=args.arms, seeds=SEEDS, fits=[])
         for (arm, seed), (picked, views) in zip(jobs, run_jobs(corpus_job, jobs, args.workers)):
             meta["fits"].append(dict(arm=arm, seed=seed, **picked))
             for label, (doc, probability, gold, kind) in zip(("gold", "predicted"), views):
@@ -520,8 +526,12 @@ def main():
     parser.add_argument("--tokenizer", type=Path, default=Path("assets/flan-t5/tokenizer.json"))
     parser.add_argument("--work", type=Path, required=True, help="scratch directory for encoder states")
     parser.add_argument("--output", type=Path, default=Path("results/aligned_study"))
+    parser.add_argument("--undirected", action="store_true", help="treat a link and its reverse as the same")
+    parser.add_argument("--arms", nargs="+", default=list(ARMS), choices=ARMS, help="for the fit stage")
     parser.add_argument("--workers", type=int, default=0, help="fit linkers in this many single-core CPU workers")
     args = parser.parse_args()
+    global DIRECTED
+    DIRECTED = not args.undirected
     if args.workers and args.stage != "extract":
         global DEVICE
         DEVICE = "cpu"

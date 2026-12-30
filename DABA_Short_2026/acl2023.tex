@@ -324,7 +324,8 @@ and 3\% on AbstRCT, whereas Pair RST delivers all of it on both.
 Pair RST matches Pair distance on AAE ($-0.1$, $[-1.1, 0.9]$) and AbstRCT ($0.0$,
 $[-0.8, 0.8]$). Gains above one point lie outside both intervals. Since the trees do
 predict links on AAE, the linker probably already gets this information from the
-text: EDU text reaches 58.0 AP on gold components without any relations.
+text: EDU text reaches 58.0 AP on gold components without any relations. Linkers refit
+without link direction lead to the same conclusions in AP (Appendix~\ref{app:published}).
 
 % BEGIN generated attacks
 \begin{table}[t]
@@ -387,7 +388,9 @@ better. We have no gold trees for essays or abstracts, so we cannot measure pars
 errors there, and DMRST was trained on news. The planted signal is stronger and
 simpler than any real one: passing the check is necessary, not sufficient. Intervals
 treat the three extractors as fixed (Table~\ref{tab:intervals} resamples them too).
-Linkers miss most attack links, so their output should not guide clinical decisions.
+Our linkers trail published systems on AAE links (Appendix~\ref{app:published}), and
+stronger ones may respond to RST differently. Ours miss most attack links, so their
+output should not guide clinical decisions.
 
 \bibliography{custom}
 
@@ -604,9 +607,77 @@ of the two components, or one feature of Pair RST. We score AP without labels, s
 planted link does not reveal its label, and average three extractors and three seeds not
 used elsewhere. The largest possible gain is limited by the predicted components.
 
+% BEGIN generated published
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+ & & \multicolumn{4}{c}{AAE} & \multicolumn{4}{c}{AbstRCT}\\
+\cmidrule(lr){3-6}\cmidrule(l){7-10}
+System & Size & ACI & ACC & ARI & ARC & ACI & ACC & ARI & ARC\\
+\midrule
+\multicolumn{10}{@{}l}{\emph{Direction counts. On AAE, published systems read whole essays; ours read paragraphs}}\\
+ST \citep{morio-etal-2022-end} & 149 & 85.2 & 75.5 & 55.7 & 55.2 & 70.3 & 64.2 & 39.4 & 38.4\\
+MT-All \citep{morio-etal-2022-end} & 149 & 85.2 & 75.7 & 55.7 & 55.2 & 70.9 & 64.8 & 39.7 & 38.7\\
+FLAN-T5 \citep{kawarada-etal-2024-argument} & 220 & -- & -- & -- & -- & -- & 68.8 & -- & 38.3\\
+UniASA \citep{bao-etal-2025-uniasa} & 247 & 86.6 & 77.6 & 57.2 & 56.3 & 74.4 & 69.7 & 40.5 & 39.1\\
+ST, synthetic data \citep{bao-etal-2025-exploring-quality} & 149 & 86.4 & 78.0 & -- & 56.9 & 74.1 & 67.5 & -- & 40.0\\
+UniASA, synthetic data \citep{bao-etal-2025-exploring-quality} & 247\textsuperscript{a} & 88.0 & 78.2 & -- & 56.9 & 80.9 & 73.1 & -- & 42.3\\
+FLAN-T5, synthetic data \citep{kawarada-etal-2026-structure} & 220 & -- & 77.5 & -- & 56.4 & -- & 72.0 & -- & 40.3\\
+Ours, Pair distance & 248 & 86.2 & 75.2 & 49.6 & 48.4 & 79.5 & 73.1 & 41.6 & 40.3\\
+Ours, Pair RST & 248 & 86.2 & 75.2 & 49.9 & 48.7 & 79.5 & 73.1 & 41.8 & 40.7\\
+\midrule
+\multicolumn{10}{@{}l}{\emph{Direction ignored; AAE paragraphs}}\\
+DENIM \citep{sun2024discourse} & 139 & 85.8 & 76.5 & 59.6 & 58.5 & 77.5 & 70.2 & 41.8 & 40.5\\
+Ours, Pair distance & 248 & 86.2 & 75.2 & 54.0 & 52.7 & 79.5 & 73.1 & 41.0 & 39.2\\
+Ours, Pair RST & 248 & 86.2 & 75.2 & 54.2 & 53.0 & 79.5 & 73.1 & 42.4 & 40.9\\
+\midrule
+\multicolumn{10}{@{}l}{\emph{AAE paragraphs, with claim stance scored as further relations \citep{eger_neural_2017}; not comparable with ours}}\\
+GMAM \citep{bao-etal-2022-generative} & 139 & 84.1 & 75.9 & 50.4 & 50.1 & -- & -- & -- & --\\
+Unified-AM \citep{sazid-mercer-2022-unified} & -- & -- & 71.4 & -- & 54.3 & -- & -- & -- & --\\
+ST \citep{morio-etal-2022-end} & 149 & -- & 76.5 & -- & 59.6 & -- & -- & -- & --\\
+FLAN-T5 \citep{kawarada-etal-2024-argument} & 220 & -- & 75.6 & -- & 58.5 & -- & -- & -- & --\\
+argTANL \citep{das-etal-2025-exploration} & 220 & -- & 77.1 & -- & 52.1 & -- & -- & -- & --\\
+UniASA \citep{bao-etal-2025-uniasa} & 247 & 85.5 & 76.8 & 60.6 & 59.9 & -- & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\caption{End-to-end argument mining from plain text: published systems from 2022--2026 and our linkers. Micro F1 for finding components (ACI), also typing them (ACC), finding links (ARI) and also labeling them (ARC). Size is the number of pretrained parameters in millions, as reported; --: none, or not reported. AbstRCT is the neoplasm test set. \textsuperscript{a}Size of the original UniASA; the paper does not state it.}
+\label{tab:published}
+\end{table*}
+% END generated published
 \paragraph{Supplement.}
 The supplement contains code, predicted components, pair scores and
 the settings selected for each fit, but no corpus text or model weights.
 
+\paragraph{Compute.}
+Extractors were trained on one NVIDIA A100 GPU. One seed, including its five fold
+models, takes about 15 minutes on AAE and 50 on AbstRCT. Linkers were fitted on CPUs.
+
+\section{Published Systems and Link Direction}
+\label{app:published}
+\paragraph{Published systems.}
+Table~\ref{tab:published} sets our linkers beside end-to-end systems published from
+2022 to 2026 whose pretrained models are no larger than FLAN-T5-base. Our extractor
+finds components about as well as theirs. On AbstRCT, our labeled-link F1 lies within
+their range. On AAE, it is 6 to 8 points below systems that read whole essays and 5.5
+below DENIM. Extraction errors do not explain this gap: with gold components, Pair RST
+reaches a link F1 of 60.3 on AAE paragraphs, against 69.3 for ST
+\citep{morio-etal-2022-end} and 69.8 for UniASA \citep{bao-etal-2025-uniasa}. Our linker
+scores each pair on its own, whereas ST also decodes a tree. Larger models score higher,
+up to 62.7 on AAE \citep{das-etal-2025-end} and 52.2 on AbstRCT
+\citep{bao-etal-2025-uniasa}. We built the linkers to compare inputs under equal
+conditions, not to compete with these systems.
+
+\paragraph{Ignoring direction.}
+DENIM's released code scores links without their direction. For that comparison we refit
+all AAE and AbstRCT linkers on unordered pairs, averaging the scores of both directions.
+AP leads to the same conclusions. Pair RST matches Pair distance on AAE ($0.0$,
+$[-1.0, 1.0]$) and AbstRCT ($+0.5$, $[-0.3, 1.4]$), and Graph trails Distance on AbstRCT
+($-1.6$, $[-2.9, -0.3]$) but not clearly on AAE ($-0.5$, $[-1.6, 0.5]$). Pair RST again
+gains on AbstRCT attack links ($+4.2$, $[1.6, 7.4]$). F1 is less clear-cut: Pair RST is
+level on AAE ($+0.4$, $[-0.5, 1.2]$) but gains 1.1 on AbstRCT ($[0.3, 1.9]$), unlike in
+the main results. We ran this analysis after those results.
 
 \end{document}

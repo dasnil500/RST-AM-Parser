@@ -3,11 +3,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import torch
 
+from experiments import aligned_study
 from experiments.aligned_report import seed_mean, summarize, weighted_scores
 from experiments.aligned_study import (ARMS, align, annotate, average_precision, edu_shares, link_target,
                                        project, read_components)
-from experiments.corpora import (NN, NS, SN, RELATIONS, by_gap, edu_words, gap_means, gold_tree,
+from experiments.compare_baselines import drop_direction
+from experiments.corpora import (join_forest, NN, NS, SN, RELATIONS, by_gap, edu_words, gap_means, gold_tree,
                                  merge_siblings, pair_features, symmetric_graph)
 
 KINDS = ("Claim", "Evidence")
@@ -38,7 +41,45 @@ class SpanTest(unittest.TestCase):
         self.assertEqual(link_target([(0, 2), (3, 6)], doc).tolist(), [[-1, -1], [-1, -1]])
 
 
+class DirectionFreeTest(unittest.TestCase):
+    def setUp(self):
+        for name, value in (("DIRECTED", False), ("DEVICE", "cpu")):
+            self.addCleanup(setattr, aligned_study, name, getattr(aligned_study, name))
+            setattr(aligned_study, name, value)
+
+    def test_each_pair_is_scored_once_whatever_the_link_direction(self):
+        tree = {"edus": [(0, 2), (2, 4), (4, 6)], "nodes": [node(0, 1, 1, 2, NS, "Cause"), node(0, 2, 2, 3, NN, "Joint")]}
+        spans = [(0, 2, "Claim"), (2, 4, "Evidence"), (4, 6, "Evidence")]
+        docs = [dict(components=spans, links=links, raw=tree, merged=tree) for links in ([(2, 0, 1)], [(0, 2, 1)])]
+        torch.manual_seed(0)
+        states = [(torch.randn(6, 8), torch.ones(6, dtype=torch.long))] * 2
+        data = aligned_study.Split(docs, states, [spans] * 2, *aligned_study.profiles(docs))
+        doc, probability, gold, _ = aligned_study.score(aligned_study.Scorer("direct", 8, 2), data, 1)
+        self.assertEqual(doc.tolist(), [0, 0, 0, 1, 1, 1])
+        self.assertEqual(gold.tolist(), [-1, 1, -1] * 2)
+        np.testing.assert_allclose(probability[:3], probability[3:], rtol=1e-5)
+
+
+class DropDirectionTest(unittest.TestCase):
+    def test_the_more_probable_direction_supplies_the_label(self):
+        # Pairs (0,1), (0,2), (1,0), (1,2), (2,0), (2,1), then a second document with two components.
+        doc = np.array([0] * 6 + [1] * 2)
+        p = np.array([.2, .1, .9, .4, .3, .6, .7, .8])
+        gold = np.array([1, -1, -1, -1, 0, -1, -1, 1])
+        kind = np.array([0, 0, 1, 0, 0, 1, 0, 1])
+        d, g, k, on = drop_direction(doc, p, gold, kind, p > .5)
+        self.assertEqual((d.tolist(), g.tolist(), k.tolist(), on.tolist()),
+                         ([0, 0, 0, 1], [1, 0, -1, 1], [1, 0, 1, 1], [True, False, True, True]))
+
+
 class TreeTest(unittest.TestCase):
+    def test_joined_paragraphs_keep_their_own_ancestors(self):
+        part = {"edus": [(0, 1), (1, 3)], "nodes": [node(0, 1, 1, 2, NN, "Joint")]}
+        joined = join_forest([part, part], [0, 3])
+        self.assertEqual(joined["edus"], [(0, 1), (1, 3), (3, 4), (4, 6)])
+        graph = symmetric_graph(joined["nodes"], 4)
+        self.assertEqual((graph[0, 0, 1], graph[0, 2, 3], graph[:, 1, 2].sum()), (1, 1, 0))
+
     def test_edus_cover_all_words_despite_spacing_and_literal_newlines(self):
         words = "He left , and she ( his boss ) stayed .".split()
         edus, exact = edu_words(["\\nHe left,", "and she (his boss) stayed."], words)
